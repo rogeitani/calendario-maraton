@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calendario de Maratón</title>
+    <!-- Inter font from Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS from CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- html2pdf.js for PDF generation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+        /* Custom styles for the app's overall look */
+        .app-container {
+            background-color: #0d1117;
+            color: #c9d1d9;
+            min-height: 100vh;
+            padding: 2rem 1rem;
+        }
+        .header-title {
+            color: #58a6ff;
+        }
+        .tab-button.active {
+            background-color: #21262d;
+            border-bottom: 2px solid #58a6ff;
+        }
+        .calendar-table th, .calendar-table td {
+            border: 1px solid #30363d;
+        }
+        .btn {
+            transition: transform 0.2s ease-in-out;
+        }
+        .btn:hover {
+            transform: translateY(-2px);
+        }
+        .pdf-container {
+            display: none; /* Hide PDF content from main view */
+            background-color: white;
+            color: #24292f;
+            padding: 1rem;
+        }
+        .pdf-page-break {
+            page-break-after: always;
+        }
+        @media print {
+            body > *:not(.pdf-container) {
+                display: none;
+            }
+            .pdf-container {
+                display: block;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-200">
+    <div class="app-container max-w-7xl mx-auto rounded-xl shadow-lg">
+        <header class="text-center mb-10">
+            <h1 class="header-title text-4xl sm:text-5xl font-bold mb-2">Mi Calendario de Maratón</h1>
+            <p class="text-lg text-gray-400">Preparación final para el Maratón de Medellín</p>
+        </header>
+
+        <!-- Navigation Tabs -->
+        <div class="flex flex-col sm:flex-row justify-center items-center mb-8">
+            <button id="tabRunning" class="tab-button active flex-1 py-3 px-6 text-lg font-semibold rounded-t-lg sm:rounded-l-lg sm:rounded-t-none border-b-2 border-gray-600 focus:outline-none transition-colors duration-200">Running</button>
+            <button id="tabNutrition" class="tab-button flex-1 py-3 px-6 text-lg font-semibold rounded-t-lg sm:rounded-l-none sm:rounded-t-none border-b-2 border-gray-600 focus:outline-none transition-colors duration-200">Nutrición</button>
+            <button id="tabMixed" class="tab-button flex-1 py-3 px-6 text-lg font-semibold rounded-t-lg sm:rounded-l-none sm:rounded-t-none border-b-2 border-gray-600 focus:outline-none transition-colors duration-200">Mixto</button>
+        </div>
+
+        <!-- Calendar Container -->
+        <div id="calendarContainer" class="bg-[#161b22] p-6 rounded-lg shadow-inner">
+            <!-- Calendar content will be injected here by JavaScript -->
+        </div>
+
+        <!-- Instructions Container -->
+        <div id="instructionsContainer" class="bg-[#161b22] p-6 mt-8 rounded-lg shadow-inner">
+            <h2 class="text-2xl font-bold text-white mb-4">Especificaciones y Notas</h2>
+            <div id="instructionsContent" class="text-gray-400 leading-relaxed space-y-4">
+                <!-- Instructions will be injected here -->
+            </div>
+        </div>
+
+        <!-- PDF Export Buttons -->
+        <div class="flex flex-col sm:flex-row justify-center gap-4 mt-8">
+            <button id="downloadSeparate" class="btn bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-full shadow-lg">
+                Descargar PDFs Separados
+            </button>
+            <button id="downloadMixed" class="btn bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-full shadow-lg">
+                Descargar PDF Mixto
+            </button>
+        </div>
+
+        <!-- PDF Content Container (hidden) -->
+        <div id="pdf-content" class="pdf-container"></div>
+    </div>
+
+    <script>
+        // Data for the calendars and instructions
+        const calendarData = {
+            running: [
+                { date: '19/08', day: 'Lunes', training: 'Descanso total. Estiramientos suaves y rodillo de espuma para la recuperación.' },
+                { date: '20/08', day: 'Martes', training: 'Rodaje de 5 km a un ritmo muy fácil (6:30 - 6:45 min/km).' },
+                { date: '21/08', day: 'Miércoles', training: 'Descanso o caminata ligera de 20-30 minutos.' },
+                { date: '22/08', day: 'Jueves', training: 'Rodaje de 4 km (6:30 - 6:45 min/km). Incluye 4-5 aceleraciones de 100 metros.' },
+                { date: '23/08', day: 'Viernes', training: 'Descanso total.' },
+                { date: '24/08', day: 'Sábado', training: 'Rodaje largo de 10-12 km. Ritmo: 6:30 - 6:45 min/km.' },
+                { date: '25/08', day: 'Domingo', training: 'Descanso total.' },
+                { date: '26/08', day: 'Lunes', training: 'Descanso total.' },
+                { date: '27/08', day: 'Martes', training: 'Rodaje de 4 km (6:30 - 6:45 min/km).' },
+                { date: '28/08', day: 'Miércoles', training: 'Descanso o caminata ligera.' },
+                { date: '29/08', day: 'Jueves', training: 'Rodaje de 3 km (6:30 - 6:45 min/km). Incluye 2-3 aceleraciones de 100 metros.' },
+                { date: '30/08', day: 'Viernes', training: 'Descanso total.' },
+                { date: '31/08', day: 'Sábado', training: 'Descanso total.' },
+                { date: '01/09', day: 'Domingo', training: 'Descanso total.' },
+                { date: '02/09', day: 'Lunes', training: 'Día de viaje. Descanso total. No corras.' },
+                { date: '03/09', day: 'Martes', training: 'Rodaje de 2 km (6:30 - 6:45 min/km). Esto te ayudará a soltar las piernas después del vuelo.' },
+                { date: '04/09', day: 'Miércoles', training: 'Descanso total.' },
+                { date: '05/09', day: 'Jueves', training: 'Rodaje de 1-2 km con 2-3 zancadas de 50 metros.' },
+                { date: '06/09', day: 'Viernes', training: 'Descanso total y carga de carbohidratos.' },
+                { date: '07/09', day: 'Sábado', training: '¡Día de la Maratón! Disfruta de la carrera.' }
+            ],
+            nutrition: [
+                { date: '19/08', day: 'Lunes', nutrition: 'Plato balanceado: 50% vegetales, 25% carbohidratos complejos (arroz integral, quinoa), 25% proteína magra (pollo, pescado). Incluye grasas saludables (aguacate, nueces). Hidratación constante.' },
+                { date: '20/08', day: 'Martes', nutrition: 'Plato balanceado: 50% vegetales, 25% carbohidratos complejos, 25% proteína magra. Hidratación constante.' },
+                { date: '21/08', day: 'Miércoles', nutrition: 'Plato balanceado: 50% vegetales, 25% carbohidratos complejos, 25% proteína magra. Hidratación constante.' },
+                { date: '22/08', day: 'Jueves', nutrition: 'Plato balanceado: 50% vegetales, 25% carbohidratos complejos, 25% proteína magra. Hidratación constante.' },
+                { date: '23/08', day: 'Viernes', nutrition: 'Plato balanceado: 50% vegetales, 25% carbohidratos complejos, 25% proteína magra. Hidratación constante.' },
+                { date: '24/08', day: 'Sábado', nutrition: 'Plato balanceado: 50% vegetales, 25% carbohidratos complejos, 25% proteína magra. Hidratación constante.' },
+                { date: '25/08', day: 'Domingo', nutrition: 'Plato balanceado: 50% vegetales, 25% carbohidratos complejos, 25% proteína magra. Hidratación constante.' },
+                { date: '26/08', day: 'Lunes', nutrition: 'Plato balanceado: 50% vegetales, 25% carbohidratos complejos, 25% proteína magra. Hidratación constante.' },
+                { date: '27/08', day: 'Martes', nutrition: 'Plato balanceado: 50% vegetales, 25% carbohidratos complejos, 25% proteína magra. Hidratación constante.' },
+                { date: '28/08', day: 'Miércoles', nutrition: 'Plato balanceado: 50% vegetales, 25% carbohidratos complejos, 25% proteína magra. Hidratación constante.' },
+                { date: '29/08', day: 'Jueves', nutrition: 'Plato balanceado: 50% vegetales, 25% carbohidratos complejos, 25% proteína magra. Hidratación constante.' },
+                { date: '30/08', day: 'Viernes', nutrition: 'Plato balanceado: 50% vegetales, 25% carbohidratos complejos, 25% proteína magra. Hidratación constante.' },
+                { date: '31/08', day: 'Sábado', nutrition: 'Plato balanceado: 50% vegetales, 25% carbohidratos complejos, 25% proteína magra. Hidratación constante.' },
+                { date: '01/09', day: 'Domingo', nutrition: 'Plato balanceado: 50% vegetales, 25% carbohidratos complejos, 25% proteína magra. Hidratación constante.' },
+                { date: '02/09', day: 'Lunes', nutrition: 'Día de viaje. Opta por comidas simples y fáciles de digerir (sándwich, fruta). Mantente muy hidratado durante el vuelo.' },
+                { date: '03/09', day: 'Martes', nutrition: 'Dieta normal, enfocada en rehidratación. Bebe mucha agua. Plato balanceado: 50% vegetales, 25% carbos, 25% proteína.' },
+                { date: '04/09', day: 'Miércoles', nutrition: 'Inicia la carga de carbos. Aumenta su proporción al 50-60% de tu plato. Reduce fibra y grasas. Ejemplo: Pollo a la plancha con porción grande de arroz y brócoli al vapor.' },
+                { date: '05/09', day: 'Jueves', nutrition: 'Día clave de carga. Carbohidratos deben ser el 70% de tus comidas. Ejemplo: Pasta con salsa de tomate ligera, pan y una pequeña porción de proteína. Evita ensaladas crudas.' },
+                { date: '06/09', day: 'Viernes', nutrition: 'Último día de carga. Desayuno y almuerzo ricos en carbohidratos (avena, pasta). Cena ligera y temprano (ej. arroz blanco con un poco de pavo). Bebe mucha agua.' },
+                { date: '07/09', day: 'Sábado', nutrition: 'Día de la Maratón. Desayuno familiar 2-3 horas antes (avena, plátano, pan con miel). Lleva geles energéticos que hayas probado.' }
+            ]
+        };
+
+        const instructions = {
+            running: `
+                <h3 class="font-bold text-lg mb-2">Principios del Tapering</h3>
+                <ul class="list-disc list-inside">
+                    <li><strong>Reducción progresiva:</strong> El kilometraje se reduce drásticamente para permitir la recuperación.</li>
+                    <li><strong>Calidad sobre cantidad:</strong> Los rodajes son cortos y suaves para mantener la sensación de movimiento.</li>
+                    <li><strong>El descanso es entrenamiento:</strong> El cuerpo se repara y almacena energía en los días de descanso.</li>
+                </ul>
+                <h3 class="font-bold text-lg mt-4 mb-2">Instrucciones Adicionales para Entrenamientos</h3>
+                <p>Las "aceleraciones" son series de <strong>100 metros</strong> a un ritmo rápido pero controlado, no un sprint total. Realiza cada aceleración seguida de 100-200 metros de caminata o trote suave para recuperarte. No corras todo el kilometraje indicado en las aceleraciones, solo repítelas.</p>
+                <p>El ritmo de tus rodajes fáciles debe ser de 6:30-6:45 min/km, significativamente más lento que tu ritmo de media maratón para asegurar una recuperación óptima.</p>
+            `,
+            nutrition: `
+                <h3 class="font-bold text-lg mb-2">Principios de Nutrición</h3>
+                <ul class="list-disc list-inside">
+                    <li><strong>Fase de carga:</strong> Los últimos 2-3 días, aumenta tu consumo de carbohidratos complejos.</li>
+                    <li><strong>Hidratación:</strong> Mantente bien hidratado, especialmente en los días previos a la carrera y durante el viaje.</li>
+                    <li><strong>Evita lo nuevo:</strong> No pruebes alimentos o geles que no hayas consumido antes.</li>
+                </ul>
+                <h3 class="font-bold text-lg mt-4 mb-2">Recomendaciones Específicas</h3>
+                <p>El <strong>carbo-loading</strong> te ayudará a llenar tus reservas de glucógeno para la carrera. Opta por pasta, arroz, patatas, avena y pan blanco. Reduce alimentos con mucha fibra (legumbres, ensaladas) para evitar molestias digestivas.</p>
+                <p>Durante tu viaje a Medellín, sé precavido con las comidas y céntrate en la hidratación. El aire de la cabina es muy seco y puede deshidratarte fácilmente.</p>
+            `,
+            mixed: `
+                <h3 class="font-bold text-lg mb-2">Notas Clave para el Tapering y Nutrición</h3>
+                <p><strong class="text-gray-300">Entrenamiento:</strong> La meta de las últimas semanas es el descanso activo. El kilometraje se reduce para permitir que tu cuerpo asimile el trabajo de los meses anteriores. Los rodajes cortos y fáciles con algunas aceleraciones mantienen a tus piernas activas.</p>
+                <p><strong class="text-gray-300">Nutrición:</strong> Los días previos a la carrera, el enfoque es el <strong>carbo-loading</strong>. Aumenta tu consumo de carbohidratos complejos (arroz, pasta, etc.) y evita comidas pesadas y con mucha fibra. La hidratación es fundamental.</p>
+                <p>Recuerda escuchar a tu cuerpo. Si sientes alguna molestia, el descanso es la mejor medicina. ¡Mucha suerte en tu maratón!</p>
+            `
+        };
+
+        const calendarContainer = document.getElementById('calendarContainer');
+        const instructionsContent = document.getElementById('instructionsContent');
+        
+        // Function to render the calendar table
+        function renderCalendar(type, container) {
+            let data, title, headers;
+            if (type === 'running') {
+                data = calendarData.running;
+                title = 'Calendario de Tapering (Correr)';
+                headers = ['Fecha', 'Día', 'Entrenamiento'];
+            } else {
+                data = calendarData.nutrition;
+                title = 'Guía de Nutrición Diaria';
+                headers = ['Fecha', 'Día', 'Alimentación'];
+            }
+
+            let html = `
+                <h2 class="text-2xl font-bold text-white mb-4 text-center">${title}</h2>
+                <div class="overflow-x-auto rounded-lg">
+                    <table class="w-full text-sm text-left rtl:text-right text-gray-400 calendar-table">
+                        <thead class="text-xs uppercase bg-[#21262d] text-gray-400">
+                            <tr>
+                                <th scope="col" class="px-6 py-3">${headers[0]}</th>
+                                <th scope="col" class="px-6 py-3">${headers[1]}</th>
+                                <th scope="col" class="px-6 py-3">${headers[2]}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+            `;
+
+            data.forEach((item, index) => {
+                let content = type === 'running' ? item.training : item.nutrition;
+                let backgroundColor = index % 2 === 0 ? 'bg-[#161b22]' : 'bg-[#21262d]';
+                let specialDayClass = item.date === '07/09' ? 'bg-blue-600 text-white font-bold' : '';
+                html += `
+                    <tr class="${backgroundColor} border-b border-gray-700 hover:bg-gray-700/50 ${specialDayClass}">
+                        <td class="px-6 py-4 font-semibold text-white whitespace-nowrap">${item.date}</td>
+                        <td class="px-6 py-4">${item.day}</td>
+                        <td class="px-6 py-4">${content}</td>
+                    </tr>
+                `;
+            });
+
+            html += `</tbody></table></div>`;
+            container.innerHTML = html;
+        }
+
+        // Function to render the mixed calendar
+        function renderMixedCalendar(container) {
+            let html = `
+                <h2 class="text-2xl font-bold text-white mb-4 text-center">Plan Integrado: Running y Nutrición</h2>
+                <div class="overflow-x-auto rounded-lg">
+                    <table class="w-full text-sm text-left rtl:text-right text-gray-400 calendar-table">
+                        <thead class="text-xs uppercase bg-[#21262d] text-gray-400">
+                            <tr>
+                                <th scope="col" class="px-6 py-3">Fecha</th>
+                                <th scope="col" class="px-6 py-3">Día</th>
+                                <th scope="col" class="px-6 py-3">Entrenamiento</th>
+                                <th scope="col" class="px-6 py-3">Nutrición</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+            `;
+
+            calendarData.running.forEach((runDay, index) => {
+                const nutritionDay = calendarData.nutrition[index];
+                let backgroundColor = index % 2 === 0 ? 'bg-[#161b22]' : 'bg-[#21262d]';
+                let specialDayClass = runDay.date === '07/09' ? 'bg-blue-600 text-white font-bold' : '';
+                html += `
+                    <tr class="${backgroundColor} border-b border-gray-700 hover:bg-gray-700/50 ${specialDayClass}">
+                        <td class="px-6 py-4 font-semibold text-white whitespace-nowrap">${runDay.date}</td>
+                        <td class="px-6 py-4">${runDay.day}</td>
+                        <td class="px-6 py-4">${runDay.training}</td>
+                        <td class="px-6 py-4">${nutritionDay.nutrition}</td>
+                    </tr>
+                `;
+            });
+
+            html += `</tbody></table></div>`;
+            container.innerHTML = html;
+        }
+
+        // Function to update the instructions content
+        function renderInstructions(type) {
+            instructionsContent.innerHTML = instructions[type];
+        }
+
+        // Event listeners for tabs
+        const tabButtons = document.querySelectorAll('.tab-button');
+        tabButtons.forEach(button => {
+            button.addEventListener('click', () => {
+                tabButtons.forEach(btn => btn.classList.remove('active'));
+                button.classList.add('active');
+                if (button.id === 'tabRunning') {
+                    renderCalendar('running', calendarContainer);
+                    renderInstructions('running');
+                } else if (button.id === 'tabNutrition') {
+                    renderCalendar('nutrition', calendarContainer);
+                    renderInstructions('nutrition');
+                } else if (button.id === 'tabMixed') {
+                    renderMixedCalendar(calendarContainer);
+                    renderInstructions('mixed');
+                }
+            });
+        });
+
+        // Event listener for separate PDF download
+        document.getElementById('downloadSeparate').addEventListener('click', () => {
+            const runningPdfContent = `
+                <div class="pdf-page">
+                    <h1 style="color:#24292f; font-size:24px; font-weight:bold; text-align:center;">Calendario de Tapering (Correr)</h1>
+                    <div style="margin-top:20px;">${instructions.running}</div>
+                    <div class="mt-8">${generateCalendarHtml('running')}</div>
+                </div>`;
+            const nutritionPdfContent = `
+                <div class="pdf-page">
+                    <h1 style="color:#24292f; font-size:24px; font-weight:bold; text-align:center;">Guía de Nutrición Diaria</h1>
+                    <div style="margin-top:20px;">${instructions.nutrition}</div>
+                    <div class="mt-8">${generateCalendarHtml('nutrition')}</div>
+                </div>`;
+
+            const options = {
+                margin: 10,
+                filename: 'Calendario_Tapering.pdf',
+                image: { type: 'jpeg', quality: 0.98 },
+                html2canvas: { scale: 2 },
+                jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' }
+            };
+
+            html2pdf().from(runningPdfContent).set(options).save().then(() => {
+                options.filename = 'Guia_Nutricion.pdf';
+                html2pdf().from(nutritionPdfContent).set(options).save();
+            });
+        });
+
+        // Event listener for mixed PDF download
+        document.getElementById('downloadMixed').addEventListener('click', () => {
+            const mixedPdfContent = `
+                <div>
+                    <h1 style="color:#24292f; font-size:24px; font-weight:bold; text-align:center;">Plan Integrado: Running y Nutrición</h1>
+                    <div style="margin-top:20px;">${instructions.mixed}</div>
+                    <div style="margin-top:20px;">${generateMixedCalendarHtml()}</div>
+                </div>`;
+
+            const options = {
+                margin: 10,
+                filename: 'Calendario_Maraton_Mixto.pdf',
+                image: { type: 'jpeg', quality: 0.98 },
+                html2canvas: { scale: 2 },
+                jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' }
+            };
+
+            html2pdf().from(mixedPdfContent).set(options).save();
+        });
+
+        // Helper function to generate HTML for separate PDFs
+        function generateCalendarHtml(type) {
+            let data = type === 'running' ? calendarData.running : calendarData.nutrition;
+            let headers = ['Fecha', 'Día', type === 'running' ? 'Entrenamiento' : 'Alimentación'];
+            let contentKey = type === 'running' ? 'training' : 'nutrition';
+            let html = `<table style="width:100%; border-collapse:collapse; margin-top:10px; font-size: 10px;"><thead><tr style="background-color:#f1f1f1;">`;
+            headers.forEach(h => html += `<th style="padding:8px; border:1px solid #ccc;">${h}</th>`);
+            html += `</tr></thead><tbody>`;
+            data.forEach((item, index) => {
+                let rowColor = index % 2 === 0 ? '#fafafa' : '#ffffff';
+                let specialDayStyle = item.date === '07/09' ? 'background-color:#3b82f6; color:white; font-weight:bold;' : '';
+                html += `<tr style="background-color:${rowColor}; ${specialDayStyle}">
+                            <td style="padding:8px; border:1px solid #ccc; font-weight:bold;">${item.date}</td>
+                            <td style="padding:8px; border:1px solid #ccc;">${item.day}</td>
+                            <td style="padding:8px; border:1px solid #ccc;">${item[contentKey]}</td>
+                         </tr>`;
+            });
+            html += `</tbody></table>`;
+            return html;
+        }
+
+        // Helper function to generate HTML for mixed PDF
+        function generateMixedCalendarHtml() {
+            let headers = ['Fecha', 'Día', 'Entrenamiento', 'Nutrición'];
+            let html = `<table style="width:100%; border-collapse:collapse; margin-top:10px; font-size: 10px;"><thead><tr style="background-color:#f1f1f1;">`;
+            headers.forEach(h => html += `<th style="padding:8px; border:1px solid #ccc;">${h}</th>`);
+            html += `</tr></thead><tbody>`;
+            calendarData.running.forEach((runDay, index) => {
+                const nutritionDay = calendarData.nutrition[index];
+                let rowColor = index % 2 === 0 ? '#fafafa' : '#ffffff';
+                let specialDayStyle = runDay.date === '07/09' ? 'background-color:#3b82f6; color:white; font-weight:bold;' : '';
+                html += `<tr style="background-color:${rowColor}; ${specialDayStyle}">
+                            <td style="padding:8px; border:1px solid #ccc; font-weight:bold;">${runDay.date}</td>
+                            <td style="padding:8px; border:1px solid #ccc;">${runDay.day}</td>
+                            <td style="padding:8px; border:1px solid #ccc;">${runDay.training}</td>
+                            <td style="padding:8px; border:1px solid #ccc;">${nutritionDay.nutrition}</td>
+                         </tr>`;
+            });
+            html += `</tbody></table>`;
+            return html;
+        }
+
+        // Initial render on page load
+        document.addEventListener('DOMContentLoaded', () => {
+            renderCalendar('running', calendarContainer);
+            renderInstructions('running');
+        });
+    </script>
+</body>
+</html>
